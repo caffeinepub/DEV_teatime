@@ -15,10 +15,48 @@ const GOOGLE_CLIENT_ID =
 
 const GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send";
 
+/**
+ * Clean redirect URI: origin + pathname only, with any query string or hash
+ * stripped. Google's OAuth console requires an exact match against the
+ * registered authorized redirect URI, so a stray `?code=...` or `#fragment`
+ * left over from a previous flow would otherwise cause redirect_uri_mismatch.
+ */
 const REDIRECT_URI = `${window.location.origin}${window.location.pathname}`;
 
 /** Buffer (ms) subtracted from token expiry to treat tokens as expired early. */
 const EXPIRY_BUFFER_MS = 60_000;
+
+/**
+ * Structured outcome of an OAuth redirect handling attempt. Callers use this to
+ * surface a friendly, actionable error message in the UI (not just console).
+ */
+export interface OAuthRedirectResult {
+  /** The principal whose token was refreshed, if the flow succeeded. */
+  principal: string | null;
+  /** Human-friendly error code when the flow failed; null on success. */
+  error: OAuthError | null;
+}
+
+export type OAuthError =
+  | "state_mismatch"
+  | "missing_verifier"
+  | "token_exchange_failed"
+  | "no_access_token"
+  | "network_error";
+
+/** Short, friendly explanation shown to the user when OAuth fails. */
+export const OAUTH_ERROR_MESSAGES: Record<OAuthError, string> = {
+  state_mismatch:
+    "The connection couldn't be verified (security state mismatch). Please try connecting Gmail again.",
+  missing_verifier:
+    "We couldn't find the connection details — your session may have been cleared. Please try connecting Gmail again.",
+  token_exchange_failed:
+    "Google rejected the connection. If you're using a preview URL, it may need to be registered as an authorized redirect URI in the Google Cloud Console.",
+  no_access_token:
+    "Google didn't return an access token. Please try connecting Gmail again.",
+  network_error:
+    "We couldn't reach Google to finish the connection. Check your connection and try again.",
+};
 
 interface StoredToken {
   accessToken: string;
@@ -148,14 +186,16 @@ export async function startGoogleOAuth(principal: string): Promise<void> {
 /**
  * If the current URL is an OAuth redirect (has ?code=...), exchange the code
  * for an access token, persist it for the principal that started the flow,
- * and strip the query params from the URL. Returns the principal whose token
- * was refreshed, or null if this wasn't an OAuth redirect.
+ * and strip the query params from the URL. Returns a structured result so the
+ * caller can surface a friendly error in the UI when the flow fails.
  */
-export async function handleOAuthRedirect(): Promise<string | null> {
+export async function handleOAuthRedirect(): Promise<OAuthRedirectResult> {
   const params = new URLSearchParams(window.location.search);
   const code = params.get("code");
   const state = params.get("state");
-  if (!code || !state) return null;
+  if (!code || !state) {
+    return { principal: null, error: null };
+  }
 
   const expectedState = sessionStorage.getItem("teatime.oauth.state");
   const verifier = sessionStorage.getItem("teatime.oauth.verifier");
@@ -166,10 +206,13 @@ export async function handleOAuthRedirect(): Promise<string | null> {
   sessionStorage.removeItem("teatime.oauth.verifier");
   sessionStorage.removeItem("teatime.oauth.principal");
 
-  if (!verifier || !principal) return null;
+  if (!verifier || !principal) {
+    console.error("[TeaTime] OAuth redirect missing verifier/principal.");
+    return { principal: null, error: "missing_verifier" };
+  }
   if (expectedState !== state) {
     console.error("[TeaTime] OAuth state mismatch — aborting token exchange.");
-    return null;
+    return { principal: null, error: "state_mismatch" };
   }
 
   try {
@@ -193,7 +236,7 @@ export async function handleOAuthRedirect(): Promise<string | null> {
         response.status,
         await response.text(),
       );
-      return null;
+      return { principal: null, error: "token_exchange_failed" };
     }
 
     const token = (await response.json()) as {
@@ -203,7 +246,7 @@ export async function handleOAuthRedirect(): Promise<string | null> {
 
     if (typeof token.access_token !== "string") {
       console.error("[TeaTime] OAuth token response missing access_token.");
-      return null;
+      return { principal: null, error: "no_access_token" };
     }
 
     const expiresInMs =
@@ -216,12 +259,17 @@ export async function handleOAuthRedirect(): Promise<string | null> {
       expiresAt: Date.now() + expiresInMs,
     });
 
-    // Strip the OAuth query params from the address bar.
-    window.history.replaceState({}, "", window.location.pathname);
-    return principal;
+    // Strip the OAuth query params (and any hash) from the address bar so the
+    // clean origin+path matches the registered redirect URI on reload.
+    window.history.replaceState(
+      {},
+      "",
+      `${window.location.origin}${window.location.pathname}`,
+    );
+    return { principal, error: null };
   } catch (error) {
     console.error("[TeaTime] OAuth token exchange threw:", error);
-    return null;
+    return { principal: null, error: "network_error" };
   }
 }
 

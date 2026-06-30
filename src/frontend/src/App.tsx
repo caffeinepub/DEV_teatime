@@ -17,6 +17,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { Toaster } from "@/components/ui/sonner";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   useAddFriend,
   useListFriends,
@@ -25,6 +26,8 @@ import {
   useSetAccessToken,
 } from "@/hooks/useQueries";
 import {
+  OAUTH_ERROR_MESSAGES,
+  type OAuthError,
   disconnectGmail,
   getStoredAccessToken,
   handleOAuthRedirect,
@@ -152,10 +155,15 @@ function ConnectPrompt() {
 }
 
 /** Connect panel — II principal, Gmail connection, sender email, login/logout. */
-function ConnectPanel() {
+function ConnectPanel({
+  oauthError,
+  onClearOauthError,
+}: {
+  oauthError: OAuthError | null;
+  onClearOauthError: () => void;
+}) {
   const { isAuthenticated, identity, login, clear, isLoggingIn } =
     useInternetIdentity();
-  const setAccessToken = useSetAccessToken();
 
   const principal = identity?.getPrincipal().toText() ?? "";
 
@@ -165,40 +173,12 @@ function ConnectPanel() {
   const gmailConnected =
     principal.length > 0 && getStoredAccessToken(principal) !== null;
 
-  // Handle the OAuth redirect on mount: if the URL has ?code=..., exchange it
-  // for a token, persist it, and push it to the backend.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: OAuth redirect handler should only run when the principal changes, not on every mutateAsync identity change
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const resolvedPrincipal = await handleOAuthRedirect();
-      if (cancelled || !resolvedPrincipal) return;
-      // Only register the token if the current session matches the principal
-      // that started the flow.
-      if (resolvedPrincipal !== principal) return;
-      const token = getStoredAccessToken(resolvedPrincipal);
-      if (!token) return;
-      try {
-        await setAccessToken.mutateAsync(token);
-        toast.success("Gmail connected", {
-          description: "Your tea-time invitations can now be sent.",
-        });
-      } catch (error) {
-        console.error("[TeaTime] setAccessToken after OAuth threw:", error);
-        toast.error("Gmail token not stored", {
-          description: "Details logged to console.",
-        });
-      } finally {
-        setGmailBump((n) => n + 1);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [principal]);
+  // gmailBump is read here so the linter treats it as used.
+  void gmailBump;
 
   const handleConnectGmail = async () => {
     if (!principal) return;
+    onClearOauthError();
     try {
       await startGoogleOAuth(principal);
     } catch (error) {
@@ -212,14 +192,12 @@ function ConnectPanel() {
   const handleDisconnectGmail = () => {
     if (!principal) return;
     disconnectGmail(principal);
+    onClearOauthError();
     setGmailBump((n) => n + 1);
     toast.success("Gmail disconnected", {
       description: "Reconnect any time to resume sending invitations.",
     });
   };
-
-  // gmailBump is read here so the linter treats it as used.
-  void gmailBump;
 
   return (
     <Card className="rounded-[1.5rem] border-border shadow-soft">
@@ -301,6 +279,24 @@ function ConnectPanel() {
             Connect a Google account so TeaTime! can send your invitations
             through Gmail.
           </p>
+
+          {oauthError ? (
+            <div
+              data-ocid="connect.gmail_error_state"
+              role="alert"
+              className="flex items-start gap-2.5 rounded-xl border border-destructive/30 bg-destructive/5 px-3.5 py-3 text-sm text-destructive"
+            >
+              <span
+                className="mt-0.5 size-2 shrink-0 rounded-full bg-destructive"
+                aria-hidden="true"
+              />
+              <div className="space-y-1">
+                <p className="font-medium">Couldn&rsquo;t connect Gmail</p>
+                <p>{OAUTH_ERROR_MESSAGES[oauthError]}</p>
+              </div>
+            </div>
+          ) : null}
+
           {gmailConnected ? (
             <Button
               data-ocid="connect.gmail_disconnect_button"
@@ -557,7 +553,51 @@ function FriendsPanel() {
 }
 
 export default function App() {
-  const { isAuthenticated, isInitializing } = useInternetIdentity();
+  const { isAuthenticated, isInitializing, identity } = useInternetIdentity();
+  const setAccessToken = useSetAccessToken();
+  const [oauthError, setOauthError] = useState<OAuthError | null>(null);
+
+  const principal = identity?.getPrincipal().toText() ?? "";
+
+  // Handle the OAuth redirect on page load — runs whenever the URL carries
+  // ?code=...&state=... after Google redirects back. This is lifted to the App
+  // level so it runs regardless of which tab is currently active (the Connect
+  // tab may not be mounted when the redirect lands).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: redirect handling should run once per principal change, not on every setAccessToken identity change
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const result = await handleOAuthRedirect();
+      if (cancelled) return;
+      if (result.error) {
+        setOauthError(result.error);
+        toast.error("Couldn't connect Gmail", {
+          description: OAUTH_ERROR_MESSAGES[result.error],
+        });
+        return;
+      }
+      if (!result.principal) return;
+      // Only register the token if the current session matches the principal
+      // that started the flow.
+      if (result.principal !== principal) return;
+      const token = getStoredAccessToken(result.principal);
+      if (!token) return;
+      try {
+        await setAccessToken.mutateAsync(token);
+        toast.success("Gmail connected", {
+          description: "Your tea-time invitations can now be sent.",
+        });
+      } catch (error) {
+        console.error("[TeaTime] setAccessToken after OAuth threw:", error);
+        toast.error("Gmail token not stored", {
+          description: "Details logged to console.",
+        });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [principal]);
 
   return (
     <Layout action={isAuthenticated ? <TeaTimeButton /> : null}>
@@ -574,10 +614,44 @@ export default function App() {
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, ease: "easeOut" }}
-          className="grid gap-6 lg:grid-cols-2"
+          className="space-y-6"
         >
-          <FriendsPanel />
-          <ConnectPanel />
+          <Tabs defaultValue="friends" className="gap-5">
+            <div className="sticky top-[4.5rem] z-20 -mx-1 px-1 pt-1">
+              <TabsList
+                data-ocid="teatime.tabs"
+                aria-label="TeaTime sections"
+                className="h-auto w-full gap-1 rounded-full border border-border bg-card p-1.5 shadow-soft sm:w-fit"
+              >
+                <TabsTrigger
+                  data-ocid="teatime.tab.friends"
+                  value="friends"
+                  className="h-11 gap-2 rounded-full px-5 font-display text-sm font-semibold data-[state=active]:bg-gradient-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-soft"
+                >
+                  <Users className="size-4" aria-hidden="true" />
+                  Friends
+                </TabsTrigger>
+                <TabsTrigger
+                  data-ocid="teatime.tab.connect"
+                  value="connect"
+                  className="h-11 gap-2 rounded-full px-5 font-display text-sm font-semibold data-[state=active]:bg-gradient-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-soft"
+                >
+                  <Mail className="size-4" aria-hidden="true" />
+                  Connect Gmail
+                </TabsTrigger>
+              </TabsList>
+            </div>
+
+            <TabsContent value="friends">
+              <FriendsPanel />
+            </TabsContent>
+            <TabsContent value="connect">
+              <ConnectPanel
+                oauthError={oauthError}
+                onClearOauthError={() => setOauthError(null)}
+              />
+            </TabsContent>
+          </Tabs>
         </motion.div>
       )}
     </Layout>
