@@ -1,0 +1,22 @@
+type SendResult = 
+ variant {
+   err: text;
+   ok;
+ };
+service : {
+  __friends: (ko: opt principal, count: opt nat) ->
+   (vec record {
+          principal;
+          vec text;
+        }) query;
+  __tokens: (ko: opt principal, count: opt nat) ->
+   (vec record {
+          principal;
+          text;
+        }) query;
+  addFriend: (email: text) -> (vec text);
+  listFriends: () -> (vec text) query;
+  removeFriend: (email: text) -> (vec text);
+  sendTeaTime: () -> (SendResult);
+  setAccessToken: (token: text) -> ();
+}

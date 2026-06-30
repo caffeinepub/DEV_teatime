@@ -1,0 +1,159 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@font-face {
+  font-family: "Fraunces";
+  src: url("/assets/fonts/Fraunces.woff2") format("woff2");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "DM Sans";
+  src: url("/assets/fonts/DMSans.woff2") format("woff2");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/assets/fonts/GeistMono.woff2") format("woff2");
+  font-display: swap;
+}
+
+@layer base {
+  :root {
+    --font-display: "Fraunces";
+    --font-body: "DM Sans";
+    --font-mono: "Geist Mono";
+    --radius: 0.75rem;
+
+    --background: 0.97 0.012 75;
+    --foreground: 0.22 0.03 45;
+    --card: 0.99 0.008 75;
+    --card-foreground: 0.22 0.03 45;
+    --popover: 0.99 0.008 75;
+    --popover-foreground: 0.22 0.03 45;
+
+    --primary: 0.42 0.09 38;
+    --primary-foreground: 0.97 0.012 75;
+
+    --secondary: 0.93 0.018 70;
+    --secondary-foreground: 0.3 0.03 45;
+    --muted: 0.93 0.018 70;
+    --muted-foreground: 0.52 0.02 55;
+
+    --accent: 0.62 0.1 145;
+    --accent-foreground: 0.97 0.012 145;
+
+    --destructive: 0.55 0.2 25;
+    --destructive-foreground: 0.97 0.012 25;
+
+    --success: 0.62 0.13 150;
+    --warning: 0.72 0.14 80;
+
+    --border: 0.89 0.018 70;
+    --input: 0.89 0.018 70;
+    --ring: 0.42 0.09 38;
+
+    --gradient-primary: linear-gradient(
+      135deg,
+      oklch(0.46 0.1 38),
+      oklch(0.4 0.08 30)
+    );
+    --gradient-subtle: linear-gradient(
+      135deg,
+      oklch(0.97 0.012 75),
+      oklch(0.94 0.02 70)
+    );
+
+    --chart-1: 0.55 0.1 38;
+    --chart-2: 0.62 0.1 145;
+    --chart-3: 0.5 0.07 70;
+    --chart-4: 0.72 0.14 80;
+    --chart-5: 0.6 0.1 30;
+
+    --sidebar: 0.96 0.014 75;
+    --sidebar-foreground: 0.22 0.03 45;
+    --sidebar-primary: 0.42 0.09 38;
+    --sidebar-primary-foreground: 0.97 0.012 75;
+    --sidebar-accent: 0.93 0.018 70;
+    --sidebar-accent-foreground: 0.3 0.03 45;
+    --sidebar-border: 0.89 0.018 70;
+    --sidebar-ring: 0.42 0.09 38;
+  }
+
+  .dark {
+    --background: 0.16 0.014 45;
+    --foreground: 0.93 0.012 70;
+    --card: 0.2 0.018 45;
+    --card-foreground: 0.93 0.012 70;
+    --popover: 0.2 0.018 45;
+    --popover-foreground: 0.93 0.012 70;
+
+    --primary: 0.72 0.1 60;
+    --primary-foreground: 0.16 0.014 45;
+
+    --secondary: 0.24 0.02 45;
+    --secondary-foreground: 0.85 0.012 70;
+    --muted: 0.24 0.02 45;
+    --muted-foreground: 0.6 0.014 60;
+
+    --accent: 0.7 0.11 150;
+    --accent-foreground: 0.16 0.014 150;
+
+    --destructive: 0.62 0.18 22;
+    --destructive-foreground: 0.93 0.012 22;
+
+    --success: 0.68 0.13 150;
+    --warning: 0.74 0.14 80;
+
+    --border: 0.3 0.02 45;
+    --input: 0.3 0.02 45;
+    --ring: 0.72 0.1 60;
+
+    --gradient-primary: linear-gradient(
+      135deg,
+      oklch(0.74 0.11 60),
+      oklch(0.66 0.09 45)
+    );
+    --gradient-subtle: linear-gradient(
+      135deg,
+      oklch(0.2 0.018 45),
+      oklch(0.17 0.016 40)
+    );
+
+    --chart-1: 0.72 0.1 60;
+    --chart-2: 0.7 0.11 150;
+    --chart-3: 0.6 0.07 70;
+    --chart-4: 0.74 0.14 80;
+    --chart-5: 0.66 0.1 30;
+
+    --sidebar: 0.19 0.016 45;
+    --sidebar-foreground: 0.93 0.012 70;
+    --sidebar-primary: 0.72 0.1 60;
+    --sidebar-primary-foreground: 0.16 0.014 45;
+    --sidebar-accent: 0.24 0.02 45;
+    --sidebar-accent-foreground: 0.85 0.012 70;
+    --sidebar-border: 0.3 0.02 45;
+    --sidebar-ring: 0.72 0.1 60;
+  }
+
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground font-body antialiased;
+  }
+}
+
+@layer utilities {
+  .transition-smooth {
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .bg-gradient-primary {
+    background-image: var(--gradient-primary);
+  }
+  .bg-gradient-subtle {
+    background-image: var(--gradient-subtle);
+  }
+}

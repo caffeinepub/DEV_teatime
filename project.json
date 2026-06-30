@@ -1,0 +1,19 @@
+{
+  "overview": "TeaTime! is a fun app where you log in with Internet Identity, keep a list of friend and family email addresses, and press one button to send a short 'Tea time!' email to everyone on the list.",
+  "features": [
+    "Log in with Internet Identity",
+    "Connect panel showing your identity and sender email",
+    "Friends panel to add and remove email addresses",
+    "One-click Tea time button that emails all friends a fixed tea invitation",
+    "Friends list saved per user across sessions"
+  ],
+  "category": "productivity",
+  "tags": [
+    "email",
+    "social",
+    "tea",
+    "internet-identity",
+    "gmail"
+  ],
+  "last_updated": "2026-06-30T10:18:26.071Z"
+}
