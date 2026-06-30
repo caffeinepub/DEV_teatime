@@ -41292,7 +41292,7 @@ function useSetAccessToken() {
 }
 const GOOGLE_CLIENT_ID = "776815084452-8t1kcrjouc2pp7c6s2r86k41c6cs5mqd.apps.googleusercontent.com";
 const GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send";
-const REDIRECT_URI = `${window.location.origin}${window.location.pathname}`;
+const REDIRECT_URI = `${window.location.origin}`;
 const EXPIRY_BUFFER_MS = 6e4;
 const OAUTH_ERROR_MESSAGES = {
   state_mismatch: "The connection couldn't be verified (security state mismatch). Please try connecting Gmail again.",
@@ -41389,14 +41389,17 @@ async function handleOAuthRedirect() {
   const expectedState = sessionStorage.getItem("teatime.oauth.state");
   const verifier = sessionStorage.getItem("teatime.oauth.verifier");
   const principal = sessionStorage.getItem("teatime.oauth.principal");
-  sessionStorage.removeItem("teatime.oauth.state");
-  sessionStorage.removeItem("teatime.oauth.verifier");
-  sessionStorage.removeItem("teatime.oauth.principal");
   if (!verifier || !principal) {
+    sessionStorage.removeItem("teatime.oauth.state");
+    sessionStorage.removeItem("teatime.oauth.verifier");
+    sessionStorage.removeItem("teatime.oauth.principal");
     console.error("[TeaTime] OAuth redirect missing verifier/principal.");
     return { principal: null, error: "missing_verifier" };
   }
   if (expectedState !== state) {
+    sessionStorage.removeItem("teatime.oauth.state");
+    sessionStorage.removeItem("teatime.oauth.verifier");
+    sessionStorage.removeItem("teatime.oauth.principal");
     console.error("[TeaTime] OAuth state mismatch — aborting token exchange.");
     return { principal: null, error: "state_mismatch" };
   }
@@ -41414,6 +41417,9 @@ async function handleOAuthRedirect() {
       body: body.toString()
     });
     if (!response.ok) {
+      sessionStorage.removeItem("teatime.oauth.state");
+      sessionStorage.removeItem("teatime.oauth.verifier");
+      sessionStorage.removeItem("teatime.oauth.principal");
       console.error(
         "[TeaTime] OAuth token exchange failed:",
         response.status,
@@ -41423,6 +41429,9 @@ async function handleOAuthRedirect() {
     }
     const token = await response.json();
     if (typeof token.access_token !== "string") {
+      sessionStorage.removeItem("teatime.oauth.state");
+      sessionStorage.removeItem("teatime.oauth.verifier");
+      sessionStorage.removeItem("teatime.oauth.principal");
       console.error("[TeaTime] OAuth token response missing access_token.");
       return { principal: null, error: "no_access_token" };
     }
@@ -41431,13 +41440,15 @@ async function handleOAuthRedirect() {
       accessToken: token.access_token,
       expiresAt: Date.now() + expiresInMs
     });
-    window.history.replaceState(
-      {},
-      "",
-      `${window.location.origin}${window.location.pathname}`
-    );
+    sessionStorage.removeItem("teatime.oauth.state");
+    sessionStorage.removeItem("teatime.oauth.verifier");
+    sessionStorage.removeItem("teatime.oauth.principal");
+    window.history.replaceState({}, "", `${window.location.origin}`);
     return { principal, error: null };
   } catch (error) {
+    sessionStorage.removeItem("teatime.oauth.state");
+    sessionStorage.removeItem("teatime.oauth.verifier");
+    sessionStorage.removeItem("teatime.oauth.principal");
     console.error("[TeaTime] OAuth token exchange threw:", error);
     return { principal: null, error: "network_error" };
   }

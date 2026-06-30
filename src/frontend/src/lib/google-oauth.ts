@@ -16,12 +16,14 @@ const GOOGLE_CLIENT_ID =
 const GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send";
 
 /**
- * Clean redirect URI: origin + pathname only, with any query string or hash
- * stripped. Google's OAuth console requires an exact match against the
- * registered authorized redirect URI, so a stray `?code=...` or `#fragment`
- * left over from a previous flow would otherwise cause redirect_uri_mismatch.
+ * Clean redirect URI: bare origin only — no pathname, no trailing slash, no
+ * query string, no hash. Google's OAuth console requires an exact match
+ * against the registered authorized redirect URI (e.g.
+ * https://successive-emerald-lgl-draft.dev.caffeine.xyz), so including the
+ * pathname or any stray `?code=...` / `#fragment` would cause
+ * redirect_uri_mismatch.
  */
-const REDIRECT_URI = `${window.location.origin}${window.location.pathname}`;
+const REDIRECT_URI = `${window.location.origin}`;
 
 /** Buffer (ms) subtracted from token expiry to treat tokens as expired early. */
 const EXPIRY_BUFFER_MS = 60_000;
@@ -201,16 +203,20 @@ export async function handleOAuthRedirect(): Promise<OAuthRedirectResult> {
   const verifier = sessionStorage.getItem("teatime.oauth.verifier");
   const principal = sessionStorage.getItem("teatime.oauth.principal");
 
-  // Clean up the transient OAuth session entries regardless of outcome.
-  sessionStorage.removeItem("teatime.oauth.state");
-  sessionStorage.removeItem("teatime.oauth.verifier");
-  sessionStorage.removeItem("teatime.oauth.principal");
-
   if (!verifier || !principal) {
+    // Clean up transient OAuth session entries on this terminal-error path
+    // AFTER the error code has been selected, so a failed first attempt does
+    // not destroy the PKCE material before the existence check.
+    sessionStorage.removeItem("teatime.oauth.state");
+    sessionStorage.removeItem("teatime.oauth.verifier");
+    sessionStorage.removeItem("teatime.oauth.principal");
     console.error("[TeaTime] OAuth redirect missing verifier/principal.");
     return { principal: null, error: "missing_verifier" };
   }
   if (expectedState !== state) {
+    sessionStorage.removeItem("teatime.oauth.state");
+    sessionStorage.removeItem("teatime.oauth.verifier");
+    sessionStorage.removeItem("teatime.oauth.principal");
     console.error("[TeaTime] OAuth state mismatch — aborting token exchange.");
     return { principal: null, error: "state_mismatch" };
   }
@@ -231,6 +237,9 @@ export async function handleOAuthRedirect(): Promise<OAuthRedirectResult> {
     });
 
     if (!response.ok) {
+      sessionStorage.removeItem("teatime.oauth.state");
+      sessionStorage.removeItem("teatime.oauth.verifier");
+      sessionStorage.removeItem("teatime.oauth.principal");
       console.error(
         "[TeaTime] OAuth token exchange failed:",
         response.status,
@@ -245,6 +254,9 @@ export async function handleOAuthRedirect(): Promise<OAuthRedirectResult> {
     };
 
     if (typeof token.access_token !== "string") {
+      sessionStorage.removeItem("teatime.oauth.state");
+      sessionStorage.removeItem("teatime.oauth.verifier");
+      sessionStorage.removeItem("teatime.oauth.principal");
       console.error("[TeaTime] OAuth token response missing access_token.");
       return { principal: null, error: "no_access_token" };
     }
@@ -259,15 +271,20 @@ export async function handleOAuthRedirect(): Promise<OAuthRedirectResult> {
       expiresAt: Date.now() + expiresInMs,
     });
 
+    // Clean up the transient OAuth session entries on the success path, AFTER
+    // the token has been stored.
+    sessionStorage.removeItem("teatime.oauth.state");
+    sessionStorage.removeItem("teatime.oauth.verifier");
+    sessionStorage.removeItem("teatime.oauth.principal");
+
     // Strip the OAuth query params (and any hash) from the address bar so the
-    // clean origin+path matches the registered redirect URI on reload.
-    window.history.replaceState(
-      {},
-      "",
-      `${window.location.origin}${window.location.pathname}`,
-    );
+    // clean bare origin matches the registered redirect URI on reload.
+    window.history.replaceState({}, "", `${window.location.origin}`);
     return { principal, error: null };
   } catch (error) {
+    sessionStorage.removeItem("teatime.oauth.state");
+    sessionStorage.removeItem("teatime.oauth.verifier");
+    sessionStorage.removeItem("teatime.oauth.principal");
     console.error("[TeaTime] OAuth token exchange threw:", error);
     return { principal: null, error: "network_error" };
   }
